@@ -429,8 +429,13 @@ def main():
                ("50 deg field of view assumed instead of the frames' own", ok.offset_fov),
                ("distortion: apparent motion along a track (RMS radius)", tracks.rms_radius),
                ("distortion: apparent motion along a track (extent)", tracks.extent)]
+    # 2026-11-19: the per-track rows of the timing and pose-correction errors
+    spread_by = dict(spread)
+    effects += [("timing (30 fps): apparent motion along a track (RMS radius)",
+                 spread_by["frame times from the flight log alone (30 fps from the isVideo onset)"].rms_radius)]
     if have_corr:
         effects += [("pose correction omitted", corr_b.disp_total), ("  altitude offset only", corr_b.disp_altitude), ("  heading offset only", corr_b.disp_heading)]
+        effects += [("pose correction: apparent motion along a track (RMS radius)", spread_by["pose correction omitted"].rms_radius)]
     for name, col in effects:
         x = np.asarray(col, float); x = x[np.isfinite(x)]
         rows.append(dict(effect=name, n=len(x), median=float(np.median(x)), mean=float(x.mean()), p95=C.pct(x, 95),

@@ -70,13 +70,18 @@ def analyse_recording(ad: dict, srt: dict, ad_xy):
     naive_s = np.arange(len(srt_s)) / C.FPS                       # isVideo onset (ad_s[0] = 0) + 30 fps
     fps_true = (len(srt_s) - 1) / max(frame_s[-1] - frame_s[0], 1e-6)
     fixed_s = np.arange(len(srt_s)) / fps_true
-    err_naive = np.hypot(np.interp(naive_s, ad_s, ad_x) - ref_x, np.interp(naive_s, ad_s, ad_y) - ref_y)
-    err_fixed = np.hypot(np.interp(fixed_s, ad_s, ad_x) - ref_x, np.interp(fixed_s, ad_s, ad_y) - ref_y)
+    # error vectors (east, north) of the camera position; for a nadir camera over flat ground they are also the ground
+    # displacement of every box in the frame (2026-11-19: stored for the per-track spread)
+    vec_naive = np.stack([np.interp(naive_s, ad_s, ad_x) - ref_x, np.interp(naive_s, ad_s, ad_y) - ref_y], axis=1)
+    vec_fixed = np.stack([np.interp(fixed_s, ad_s, ad_x) - ref_x, np.interp(fixed_s, ad_s, ad_y) - ref_y], axis=1)
     srt_x, srt_y = TR.transform(srt["lon"], srt["lat"])
-    err_srt = np.hypot(srt_x - ref_x, srt_y - ref_y)
+    vec_srt = np.stack([srt_x - ref_x, srt_y - ref_y], axis=1)
     outside = (frame_s < ad_s[0] - 0.5) | (frame_s > ad_s[-1] + 0.5)      # no log there: the reference is unknown
-    for e in (err_naive, err_fixed, err_srt):
-        e[outside] = np.nan
+    for v in (vec_naive, vec_fixed, vec_srt):
+        v[outside] = np.nan
+    err_naive = np.hypot(vec_naive[:, 0], vec_naive[:, 1])
+    err_fixed = np.hypot(vec_fixed[:, 0], vec_fixed[:, 1])
+    err_srt = np.hypot(vec_srt[:, 0], vec_srt[:, 1])
     # 1 Hz interpolation of the log, error on the dropped rows
     step = max(int(round(log_hz)), 2)
     keep = np.zeros(len(ad_s), bool); keep[::step] = True
@@ -92,7 +97,7 @@ def analyse_recording(ad: dict, srt: dict, ad_xy):
                 coverage=float((ad_s[-1] - ad_s[0]) / max(frame_s[-1] - frame_s[0], 1e-6)),
                 speed_frames=np.interp(frame_s, ad_s, speed_s), course_rate_frames=np.interp(frame_s, ad_s, course_rate),
                 median_speed=float(np.median(speed_s[moving])) if moving.any() else 0.0,
-                err_naive=err_naive, err_fixed=err_fixed, err_srt=err_srt,
+                err_naive=err_naive, err_fixed=err_fixed, err_srt=err_srt, vec_naive=vec_naive, vec_fixed=vec_fixed, vec_srt=vec_srt,
                 e1_turn_p95=C.pct(e1[turn1], 95) if turn1.any() else np.nan, e1_straight_p95=C.pct(e1[straight1], 95) if straight1.any() else np.nan,
                 e1_all_p95=C.pct(e1, 95), yaw_diff_median=float(np.median(yaw_diff)), yaw_diff_mad=float(np.median(np.abs(yaw_diff - np.median(yaw_diff)))),
                 srt_dec=dec, n_frames=len(srt_s), ref_x=ref_x, ref_y=ref_y, srt_x=srt_x, srt_y=srt_y, outside=outside,
@@ -222,7 +227,8 @@ def main():
                 agl = np.interp(s, r["ad_s"], np.nan_to_num(ad["agl"][se.video_segment(ad, parts[ri]["t"][0])[0]:][:len(r["ad_s"])], nan=np.nan)) if False else np.nan
                 box_rows.append((fl.fid, int(f), int(g["tid"]), g["species"], ri, j, round(float(r["speed_frames"][j]), 3), round(float(r["course_rate_frames"][j]), 2),
                                  round(float(r["err_naive"][j]), 3), round(float(r["err_fixed"][j]), 3), round(float(r["err_srt"][j]), 3),
-                                 round(float(r["onset_lag"]), 3)))
+                                 round(float(r["onset_lag"]), 3),
+                                 *[round(float(x), 3) for k in ("vec_naive", "vec_fixed", "vec_srt") for x in r[k][j]]))
             ok = [x for x in rec_rows if x["flight"] == fl.fid and x["status"] == "ok"]
             print(f"flight {fl.fid}: {len(parts)} recording(s), {len(ok)} matched, onset lag " +
                   ", ".join(f"{x['onset_lag_s']:+.2f} s" for x in ok) + f", boxes {sum(1 for b in box_rows if b[0] == fl.fid)}")
@@ -241,7 +247,8 @@ def main():
             wr.writerow({k: r.get(k, "") for k in fields})
     with open(tdir / "timing_boxes.csv", "w", newline="") as f:
         wr = csv.writer(f)
-        wr.writerow(["flight", "frame", "tid", "species", "recording", "srt_frame", "speed", "course_rate", "err_nosrt", "err_nosrt_fixedfps", "err_srtonly", "onset_lag"])
+        wr.writerow(["flight", "frame", "tid", "species", "recording", "srt_frame", "speed", "course_rate", "err_nosrt", "err_nosrt_fixedfps", "err_srtonly", "onset_lag",
+                     "nosrt_dx", "nosrt_dy", "nosrt_fixedfps_dx", "nosrt_fixedfps_dy", "srtonly_dx", "srtonly_dy"])
         wr.writerows(box_rows)
     with open(tdir / "timing_skipped.csv", "w", newline="") as f:
         csv.writer(f).writerows([("flight", "reason")] + skipped)

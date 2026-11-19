@@ -190,7 +190,9 @@ def main():
             for i in range(len(g)):
                 box_rows.append((fl.fid, int(fr[i]), int(g["tid"][i]), g["species"][i], round(float(h_c[i]), 2), round(float(dz[i]), 3),
                                  round(float(rz[i]), 3), round(float(np.hypot(*n[i])), 4), round(float(d_tot[i]), 3),
-                                 round(float(d_alt[i]), 3), round(float(d_head[i]), 3)))
+                                 round(float(d_alt[i]), 3), round(float(d_head[i]), 3),
+                                 # 2026-11-19: displacement vectors (world x, y) for the per-track spread
+                                 *[round(float(x), 3) for x in (*(p_u[i] - p_c[i]), *(p_alt[i] - p_c[i]), *(p_head[i] - p_c[i]))]))
             frames = np.unique(fr)
             rec.update(dz=float(np.median(tc[frames, 2])), rz_deg=float(np.median(np.degrees(rc[frames, 2]))), agl=float(np.median(agl[frames])),
                        fov_term=float(np.median(agl[frames]) * (F_NOMINAL / f_true - 1)),
@@ -209,7 +211,8 @@ def main():
 
     with open(tdir / "correction_boxes.csv", "w", newline="") as f:
         wr = csv.writer(f)
-        wr.writerow(["flight", "frame", "tid", "species", "agl", "dz", "rz_deg", "r_norm", "disp_total", "disp_altitude", "disp_heading"])
+        wr.writerow(["flight", "frame", "tid", "species", "agl", "dz", "rz_deg", "r_norm", "disp_total", "disp_altitude", "disp_heading",
+                     "total_dx", "total_dy", "altitude_dx", "altitude_dy", "heading_dx", "heading_dy"])
         wr.writerows(box_rows)
     with open(tdir / "correction_flights.csv", "w", newline="") as f:
         wr = csv.DictWriter(f, fieldnames=list(flight_rows[0].keys()))

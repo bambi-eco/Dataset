@@ -69,6 +69,8 @@ def cdf(ax, x, color, label, lw=1.8, ls="-"):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=Path(__file__).parent)
+    ap.add_argument("--boxes", type=Path, default=None,
+                    help="CSV with the columns flight, frame, track_id: restrict the common set to these boxes")
     args = ap.parse_args()
     tdir, fdir = args.out / "tables", args.out / "figures"
     fdir.mkdir(parents=True, exist_ok=True)
@@ -95,6 +97,10 @@ def main():
     common = set(key(tb)) & set(key(boxes[np.isfinite(boxes.offset)]))
     if have_corr:
         common &= set(key(corr_b[np.isfinite(corr_b.disp_total)]))
+    if args.boxes is not None:
+        sel = pd.read_csv(args.boxes, usecols=["flight", "frame", "track_id"])
+        common &= set(sel.flight.astype(str) + ":" + sel.frame.astype(str) + ":" + sel.track_id.astype(str))
+        print(f"restricted to {args.boxes.name}: {len(sel):,} boxes listed, {len(common):,} in the common set")
     n_all_boxes = len(boxes)
     boxes = boxes[key(boxes).isin(common)].copy()
     tb = tb[key(tb).isin(common)].copy()
@@ -113,10 +119,19 @@ def main():
     md = []
 
     # ------------------------------------------------------------------ figures: one panel per file (paper subfigures)
-    def save(fig, name):
-        fig.savefig(fdir / f"{name}.pdf", bbox_inches="tight")
-        fig.savefig(fdir / f"{name}.png", bbox_inches="tight")
+    def save(fig, name, tight=True):
+        kw = dict(bbox_inches="tight") if tight else {}
+        fig.savefig(fdir / f"{name}.pdf", **kw)
+        fig.savefig(fdir / f"{name}.png", **kw)
         plt.close(fig)
+
+    # Panels that stand side by side with a legend below the axes: fixed canvas and margins instead of a tight
+    # bounding box, so that both files have the same size and their axes line up.
+    PANEL_LEG = (3.4, 3.62)
+
+    def legend_below(fig, ax, **kw):
+        fig.subplots_adjust(left=0.15, right=0.97, top=0.975, bottom=0.405)
+        ax.legend(fontsize=6.5, title_fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.19), ncol=1, **kw)
 
     PANEL = (3.4, 2.6)
     # (1) radial distortion profiles
@@ -125,8 +140,8 @@ def main():
     n_w = sum(1 for p in model["profiles"].values() if p["cam"] == "W")
     for k, p in model["profiles"].items():
         ax.plot(np.array(p["r"]) * 100, np.array(p["frac"]) * 100, color=BLUE if p["cam"] == "T" else ORANGE, lw=1.4, alpha=0.9)
-    ax.plot([], [], color=BLUE, lw=1.4, label=f"Thermal ({n_t} calibrations)")
-    ax.plot([], [], color=ORANGE, lw=1.4, label=f"RGB ({n_w} calibrations)")
+    ax.plot([], [], color=BLUE, lw=1.4, label="Thermal calibrations")
+    ax.plot([], [], color=ORANGE, lw=1.4, label="RGB calibrations")
     ax.axhline(0, color=MUTED, lw=0.8)
     ax.set_xlabel("Distance from the optical centre [% of half-diagonal]")
     ax.set_ylabel("Radial displacement of the raw pixel [%]")
@@ -199,22 +214,22 @@ def main():
     # (3) distortion offset per box, by height above ground
     ok = boxes[np.isfinite(boxes.offset)]
     bins = C.alt_bin(ok.agl.values)
-    fig, ax = plt.subplots(figsize=PANEL)
+    fig, ax = plt.subplots(figsize=PANEL_LEG)
     for i, lab in enumerate(C.ALT_LABELS):
         sel = bins == i
         if sel.sum():
             label = lab.replace(">= ", "$\\geq$ ")
-            cdf(ax, ok.offset[sel], ORD5[i], f"{label} m (n = {sel.sum():,})", lw=1.5)
+            cdf(ax, ok.offset[sel], ORD5[i], f"{label} m", lw=1.5)
     ax.axvline(C.MATCH_RADIUS, color=MUTED, lw=0.9, ls="--")
     ax.text(C.MATCH_RADIUS + 0.06, 0.03, "Matching radius", color=INK2, fontsize=7, rotation=90, va="bottom")
     ax.set_xlim(0, 4); ax.set_ylim(0, 1)
     ax.set_xlabel("Ground offset without undistortion [m]")
     ax.set_ylabel("Share of annotated boxes")
-    ax.legend(title="Height above ground", fontsize=6.5, title_fontsize=7, loc="lower right")
-    save(fig, "boxes_by_height")
+    legend_below(fig, ax, title="Height above ground")
+    save(fig, "boxes_by_height", tight=False)
 
     # (4) the three effects
-    fig, ax = plt.subplots(figsize=PANEL)
+    fig, ax = plt.subplots(figsize=PANEL_LEG)
     cdf(ax, ok.offset, BLUE, "Lens distortion ignored")
     cdf(ax, tb.err_nosrt, ORANGE, "Frame times from the flight log alone")
     cdf(ax, tb.err_srtonly, AQUA, "Positions from the SRT alone")
@@ -226,8 +241,8 @@ def main():
     ax.set_xlim(0, 4); ax.set_ylim(0, 1)
     ax.set_xlabel("Ground error at the annotated animal [m]")
     ax.set_ylabel("Share of annotated boxes")
-    ax.legend(fontsize=6.5, loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=1)
-    save(fig, "boxes_effects")
+    legend_below(fig, ax)
+    save(fig, "boxes_effects", tight=False)
 
     # (5) onset lag per recording
     fig, ax = plt.subplots(figsize=PANEL)

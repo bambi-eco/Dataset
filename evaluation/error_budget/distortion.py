@@ -153,9 +153,9 @@ def frame_agl(fl: C.Flight, poses: dict, data: Path):
     - terrain at the nadir (terrain.py --takeoff), independent of the published altitude and of the pose
     correction. Heights outside [MIN_AGL, MAX_AGL] mark poses that do not belong to the frame and are NaN.
     """
-    h = C.load_heights(data, fl.fid, poses["n"])["takeoff"]
+    h = C.load_heights(data, fl.fid, poses["n"])[C.HEIGHT_SOURCE]
     h = np.where(C.valid_height(h), h, np.nan)
-    return h, "takeoff" if np.isfinite(h).any() else "none"
+    return h, C.HEIGHT_SOURCE if np.isfinite(h).any() else "none"
 
 
 def main():

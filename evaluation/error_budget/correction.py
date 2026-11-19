@@ -161,7 +161,7 @@ def main():
         fine = raw_corr.get("fine_corrections") or []
         n_inverted = sum(1 for f in fine if int(f.get("end_frame", 0)) < int(f.get("start_frame", 0)))
         hts = C.load_heights(args.data, fl.fid, poses["n"])
-        agl = np.where(C.valid_height(hts["takeoff"]), hts["takeoff"], np.nan)     # corrected camera height, take-off referenced
+        agl = np.where(C.valid_height(hts[C.HEIGHT_SOURCE]), hts[C.HEIGHT_SOURCE], np.nan)     # corrected camera height
         f_true, cx, cy = kmat.get(fl.fid, (np.nan, (C.W - 1) / 2, (C.H - 1) / 2))
         fr = gt["frame"].astype(int)
         valid = (fr >= 0) & (fr < poses["n"]) & np.isfinite(agl[np.clip(fr, 0, poses["n"] - 1)]) & np.isfinite(f_true)

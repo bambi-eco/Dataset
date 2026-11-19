@@ -203,10 +203,11 @@ def pct(x, q):
 
 
 def load_heights(data: Path, fid: str, n: int) -> dict:
-    """Per-frame heights above ground from terrain.py: 'corrected' (corrected camera over the terrain model)
-    and 'takeoff' (terrain at take-off + barometric height above take-off - terrain at the nadir)."""
+    """Per-frame heights above ground: 'dem' (corrected camera over the flight's own elevation model,
+    terrain_dem.py), 'corrected' (corrected camera over the BEV terrain model, terrain.py) and 'takeoff'
+    (terrain at take-off + barometric height above take-off - terrain at the nadir, terrain.py --takeoff)."""
     import csv as _csv
-    out = dict(corrected=np.full(n, np.nan), takeoff=np.full(n, np.nan))
+    out = dict(corrected=np.full(n, np.nan), takeoff=np.full(n, np.nan), dem=np.full(n, np.nan))
     p = data / "agl" / f"{fid}_agl.csv"
     if not p.exists():
         return out
@@ -218,7 +219,14 @@ def load_heights(data: Path, fid: str, n: int) -> dict:
             out["corrected"][i] = float(row["agl"])
         if row.get("agl_takeoff", "") not in ("", None):
             out["takeoff"][i] = float(row["agl_takeoff"])
+        if row.get("agl_dem", "") not in ("", None):
+            out["dem"][i] = float(row["agl_dem"])
     return out
+
+
+# The height above ground used throughout: the corrected camera pose over the elevation model of the flight, i.e.
+# the height the projection itself works with.
+HEIGHT_SOURCE = "dem"
 
 
 MIN_AGL, MAX_AGL = 5.0, 250.0     # heights outside this range mark poses that do not belong to the frame
